@@ -1,0 +1,25 @@
+name: Bug report
+description: Report a reproducible problem with Oz Dictate
+body:
+  - type: markdown
+    attributes:
+      value: Use synthetic examples. Keep personal audio, transcripts, screenshots with private data, and credentials out of this issue. Report suspected security issues through the Security tab.
+  - type: input
+    id: environment
+    attributes:
+      label: App version, macOS version, and Mac model
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include the selected speech model, input device, shortcut, or target editor when relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true

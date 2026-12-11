@@ -1,0 +1,29 @@
+name: macOS CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build and test
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test and verify the app bundle
+        env:
+          OPENWHISPER_OUTPUT_PATH: ${{ runner.temp }}/openwhisper
+        run: |
+          export DEVELOPER_DIR="$(xcode-select -p)"
+          xcrun swift --version
+          xcrun swift test --disable-automatic-resolution --jobs 3
+          ./Scripts/build-app.sh
+          ./Scripts/verify-app.sh "$OPENWHISPER_OUTPUT_PATH/Oz Dictate.app"
+          git diff --exit-code -- Package.resolved

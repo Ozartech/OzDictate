@@ -1,0 +1,41 @@
+.build/
+.swiftpm/
+dist/
+.DS_Store
+
+# Local secrets and signing material
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p8
+*.p12
+*.pfx
+*.mobileprovision
+*.provisionprofile
+
+# Generated recordings, transcripts, and model assets
+/recordings/
+/transcripts/
+/artifacts/
+*.aif
+*.aiff
+*.caf
+*.flac
+*.m4a
+*.mp3
+*.wav
+*.srt
+*.vtt
+*.mlmodel
+*.mlmodelc/
+*.mlpackage/
+*.gguf
+*.onnx
+*.safetensors
+*.log
+
+# Local distribution output
+*.dmg
+*.pkg
