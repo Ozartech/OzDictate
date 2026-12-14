@@ -1,6 +1,6 @@
 # Oz Dictate
 
-Oz Dictate is an open-source, offline English dictation app for Apple Silicon Macs. It transcribes while you speak and inserts the finished text into the original field when macOS confirms the destination is still safe. The project was developed as Open Whisper and is maintained by Ozartech.
+Oz Dictate is an open-source, offline English dictation app for Apple Silicon Macs from Ozartech. It transcribes while you speak and inserts the finished text into the original field when macOS confirms the destination is still safe.
 
 ## Build and run
 

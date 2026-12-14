@@ -24,7 +24,7 @@ Both benchmark runs completed while a macOS process policy blocked outgoing IP c
 
 The locally signed arm64 bundle is approximately 6.5 MB, and the two installed models use 1.234 GB combined. Five one-second samples from the launched menu bar process showed 0.0% reported CPU and 57.6 MiB resident memory after startup, before a model was loaded.
 
-Six automated tests cover cleanup and preservation of technical text, raw/live modes, verified model setup prerequisites, the storage manifest, and owned PCM buffers. The app compiled and launched, and the release build completed the file-fed streaming benchmark. Both global shortcuts registered successfully. An exclusive registration probe could claim both shortcuts when Open Whisper was stopped and was rejected for both while the packaged app was running. Interactive microphone capture, permission prompts, cross-app insertion, secure fields, Bluetooth and the five-minute timeout in a live app session require hands-on verification. The corpus benchmark measures recognizer finalization only.
+Six automated tests cover cleanup and preservation of technical text, raw/live modes, verified model setup prerequisites, the storage manifest, and owned PCM buffers. The app compiled and launched, and the release build completed the file-fed streaming benchmark. Both global shortcuts registered successfully. An exclusive registration probe could claim both shortcuts when the app was stopped and was rejected for both while the packaged app was running. Interactive microphone capture, permission prompts, cross-app insertion, secure fields, Bluetooth and the five-minute timeout in a live app session require hands-on verification. The corpus benchmark measures recognizer finalization only.
 
 ## Reproduce
 
@@ -33,15 +33,15 @@ Run from the project root after dependency resolution. Use the official [LibriSp
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 xcrun swift test --jobs 4
-python3 Scripts/prepare-benchmark.py /path/to/test-clean.tar.gz /tmp/openwhisper-benchmark
+python3 Scripts/prepare-benchmark.py /path/to/test-clean.tar.gz /tmp/ozdictate-benchmark
 ./Scripts/install-models.py parakeet nemotron
 xcrun swift build -c release --product whisper-benchmark --jobs 4
 bin="$(xcrun swift build -c release --show-bin-path)/whisper-benchmark"
 models="$HOME/Library/Application Support/Open Whisper/Models"
 policy='(version 1) (allow default) (deny network-outbound (remote ip "*:*"))'
 for model in parakeet nemotron; do
-    /usr/bin/sandbox-exec -p "$policy" "$bin" "$model" "$models" /tmp/openwhisper-benchmark/references.tsv
-    /usr/bin/sandbox-exec -p "$policy" "$bin" "$model" "$models" /tmp/openwhisper-benchmark/paced.tsv --paced
+    /usr/bin/sandbox-exec -p "$policy" "$bin" "$model" "$models" /tmp/ozdictate-benchmark/references.tsv
+    /usr/bin/sandbox-exec -p "$policy" "$bin" "$model" "$models" /tmp/ozdictate-benchmark/paced.tsv --paced
 done
 ```
 
@@ -57,11 +57,11 @@ Tested the signed 0.1.1 bundle on the 24 GB M4 Pro with macOS 26.6.2. macOS show
 | --- | --- |
 | Fn hold and release | A full test sentence appeared in TextEdit. An earlier run produced only the end of the sentence. |
 | Fn double-tap lock and single-tap finish | Full test sentences appeared in the regular AppKit field after the hands-free trials with Live preview selected. Some attempts produced partial or empty text. |
-| Secure field | The field remained empty, and Open Whisper reported that dictation was paused during secure keyboard entry. |
-| Microphone shutdown | Core Audio reported Open Whisper's input active during a live trial and stopped after finalization. It remained stopped through the observed secure-field check. |
+| Secure field | The field remained empty, and the app reported that dictation was paused during secure keyboard entry. |
+| Microphone shutdown | Core Audio reported the app's input active during a live trial and stopped after finalization. It remained stopped through the observed secure-field check. |
 | Cancellation | The phrase intended for cancellation reached the regular field during the test. Cancellation did not pass live acceptance. The order of the physical release and cancellation keys was not independently captured. |
 | Changed destination and draft recovery | Attempts produced text in the original regular field. A recovery draft was not observed. The exact timing of the focus change relative to finishing the recording remains unverified. |
-| Active memory | Peak process physical footprint was observed around 84 MB. Peak resident memory was 675 MiB. These counters describe the Open Whisper process. |
+| Active memory | Peak process physical footprint was observed around 84 MB. Peak resident memory was 675 MiB. These counters describe the app process. |
 | Five-minute model unload | Eight Core ML model mappings dropped to zero in the first sample after the five-minute idle mark. Physical footprint dropped from 75.7 MB to 31.4 MB. |
 | Idle CPU and network | CPU was 0.0% in sampled quiet intervals. No IP sockets were observed in 387 process samples, including active dictation, or in the separate unload measurements. |
 | Automated tests | All 11 tests passed again. |
