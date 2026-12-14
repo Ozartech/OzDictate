@@ -30,6 +30,9 @@ trap 'rm -rf "$stage"' EXIT
 bundle="$stage/$app_name.app"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
 cp "$bin/OpenWhisper" "$bundle/Contents/MacOS/"
+if [[ "$configuration" == release ]]; then
+    xcrun strip -S "$bundle/Contents/MacOS/OpenWhisper"
+fi
 cp Scripts/Info.plist "$bundle/Contents/"
 cp Resources/AppIcon.icns "$bundle/Contents/Resources/"
 cp Resources/PrivacyInfo.xcprivacy LICENSE NOTICE PRIVACY.md THIRD_PARTY_NOTICES.md "$bundle/Contents/Resources/"
@@ -39,6 +42,8 @@ cp "$scratch/checkouts/FluidAudio/ThirdPartyLicenses/fastcluster-LICENSE.md" \
 codesign "${sign_args[@]}" "$bundle"
 if [[ "${OPENWHISPER_DISTRIBUTION:-0}" == 1 ]]; then
     ./Scripts/verify-app.sh --distribution "$bundle"
+elif [[ "$configuration" == release ]]; then
+    ./Scripts/verify-app.sh --release "$bundle"
 else
     ./Scripts/verify-app.sh "$bundle"
 fi

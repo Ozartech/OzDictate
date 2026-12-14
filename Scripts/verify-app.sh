@@ -2,17 +2,19 @@
 set -euo pipefail
 
 distribution=0
-if [[ "${1:-}" == --distribution ]]; then
-    distribution=1
-    shift
-fi
+check_build_paths=0
+case "${1:-}" in
+    --distribution) distribution=1; check_build_paths=1; shift ;;
+    --release) check_build_paths=1; shift ;;
+esac
 if [[ $# -ne 1 ]]; then
-    printf '%s\n' 'Usage: verify-app.sh [--distribution] <app bundle>' >&2
+    printf '%s\n' 'Usage: verify-app.sh [--release | --distribution] <app bundle>' >&2
     exit 2
 fi
 
 app="$1"
 plist="$app/Contents/Info.plist"
+executable="$app/Contents/MacOS/OpenWhisper"
 resources="$app/Contents/Resources"
 manifest="$resources/PrivacyInfo.xcprivacy"
 fail() { printf '%s\n' "$1" >&2; exit 1; }
@@ -20,7 +22,7 @@ fail() { printf '%s\n' "$1" >&2; exit 1; }
 /usr/bin/plutil -lint "$plist" "$manifest"
 [[ "$(/usr/bin/plutil -extract CFBundleIdentifier raw "$plist")" == com.ozartech.openwhisper ]] \
     || fail 'Unexpected bundle identifier.'
-[[ "$(xcrun lipo -archs "$app/Contents/MacOS/OpenWhisper")" == arm64 ]] \
+[[ "$(xcrun lipo -archs "$executable")" == arm64 ]] \
     || fail 'Unexpected app architecture.'
 /usr/bin/codesign --verify --strict "$app"
 for name in AppIcon.icns LICENSE NOTICE PRIVACY.md PrivacyInfo.xcprivacy THIRD_PARTY_NOTICES.md \
@@ -28,8 +30,10 @@ for name in AppIcon.icns LICENSE NOTICE PRIVACY.md PrivacyInfo.xcprivacy THIRD_P
     [[ -s "$resources/$name" && ! -L "$resources/$name" ]] || fail "Missing or invalid bundle resource $name."
 done
 
-/usr/bin/python3 - "$manifest" "$app" <<'PY'
+/usr/bin/python3 - "$manifest" "$app" "$executable" "$check_build_paths" <<'PY'
+from pathlib import Path
 import plistlib
+import re
 import subprocess
 import sys
 
@@ -46,6 +50,11 @@ entitlements = subprocess.check_output(
 )
 if not entitlements or plistlib.loads(entitlements) != {"com.apple.security.device.audio-input": True}:
     sys.exit("The signature must declare only the audio input entitlement.")
+
+if sys.argv[4] == "1":
+    build_paths = rb"/(?:Users|home)/[A-Za-z0-9._-]+/|/(?:private/)?(?:tmp|var/folders)/"
+    if re.search(build_paths, Path(sys.argv[3]).read_bytes()):
+        sys.exit("The release executable contains local build paths. Strip debug symbols before signing.")
 PY
 
 signature="$(/usr/bin/codesign --display --verbose=4 "$app" 2>&1)"
