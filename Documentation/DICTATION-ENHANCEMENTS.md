@@ -1,4 +1,4 @@
-# Open Whisper dictation enhancements
+# Oz Dictate enhancement plan
 
 December 10, 2026 · Implementation plan for the macOS app
 
@@ -13,7 +13,7 @@ December 10, 2026 · Implementation plan for the macOS app
 
 | Finding | Evidence | Consequence |
 | --- | --- | --- |
-| Finding a text field is currently required to start the microphone. | [DictationController.start](../Sources/OpenWhisper/DictationController.swift#L238) calls the throwing Accessibility target lookup before `microphone.start()`. [InsertionTarget.capture](../Sources/OpenWhisper/InsertionTarget.swift#L24) gives the same cursor error for several cases, including a failed focus query, the Open Whisper app itself, and any role outside three allowlisted roles. | A real field can be rejected if its app exposes focus through a different element or cannot answer in time. A genuinely empty desktop cannot be used as a dictation destination today. There is no live Accessibility trace for the exact field that prompted this report. |
+| Finding a text field is currently required to start the microphone. | [DictationController.start](../Sources/OpenWhisper/DictationController.swift#L238) calls the throwing Accessibility target lookup before `microphone.start()`. [InsertionTarget.capture](../Sources/OpenWhisper/InsertionTarget.swift#L24) gives the same cursor error for several cases, including a failed focus query, focus in the dictation app itself, and any role outside three allowlisted roles. | A real field can be rejected if its app exposes focus through a different element or cannot answer in time. A genuinely empty desktop cannot be used as a dictation destination today. There is no live Accessibility trace for the exact field that prompted this report. |
 | Existing recovery is difficult to discover. | [Completion and draft handling](../Sources/OpenWhisper/DictationController.swift#L343) saves text in memory after an insertion failure. The menu shows the draft, but the on-screen [status panel](../Sources/OpenWhisper/DictationOverlay.swift#L39) ignores mouse events and cannot offer Copy. | Recordings that start successfully can leave useful text behind a menu. Recordings blocked at startup never reach recovery. |
 | Start and end of speech are exposed to capture timing. | Fn hold waits 200 ms. The capture path then creates a fresh AVAudioEngine. [The microphone tap](../Sources/OpenWhisper/Microphone.swift#L10) requests 4,096 frames, discards the callback time, and removes the tap on stop. The app announces recording after engine startup, before checking that any actual frames arrived. A configuration-change notification ends the current capture. | First and last words may be lost to startup, buffering, device changes, or gesture timing. These are plausible explanations for the live Bluetooth failures. They require device-level replay or measurement. |
 | Non-16 kHz buffers are resampled as separate clips. | Both engine adapters pass live PCM buffers to FluidAudio. In the pinned converter, each nonmatching buffer is drained as a standalone stream and the cached converter is reset for the next buffer. Both recognizers already flush the tail that reaches them. | Repeated filter priming and fractional frame rounding can distort boundaries. The prior 16 kHz file benchmark bypassed this path. [Pinned converter](https://github.com/FluidInference/FluidAudio/blob/84f3724aa6fd7b53cb90360270acdf0276665fb4/Sources/FluidAudio/Shared/AudioConverter.swift) |
@@ -91,7 +91,7 @@ Release targets on the M4 Pro include **at least 30% relative reduction in delet
 
 ## Wispr Flow dictation gap inventory
 
-| Capability | Open Whisper 0.1.1 | Enhancement priority |
+| Capability | Version 0.1.1 | Enhancement priority |
 | --- | --- | --- |
 | Dictate anywhere, even with no usable field | Startup blocks. A failed write after a recording can leave a draft in the menu. | **P0.** Full-text pop-up and explicit Copy with timed Cancel. The 3/5-second behavior is based on the requested workflow. Flow documents manual recovery in cases where pasting fails. [Flow insertion recovery](https://docs.wisprflow.ai/articles/7971211038-fix-text-not-pasting-after-dictation) |
 | Push-to-talk, hands-free, cancellation, alternate keys | Fn hold and lock, alternate chords and cancel chord exist. Cancellation failed live acceptance. | **P0.** Confirm physical release, lock, cancellation, and recovery. **P1.** Custom shortcuts, conflict feedback, optional cues and visible recording state. [Flow hands-free](https://docs.wisprflow.ai/articles/6391241694-Use-Flow-hands-free) · [Flow shortcut settings](https://docs.wisprflow.ai/articles/2612050838-supported-unsupported-keyboard-hotkey-shortcuts) |

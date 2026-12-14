@@ -21,18 +21,18 @@
 
 ## 0.3.2
 
-- Keep Open Whisper in the Dock while it runs and reopen the dashboard when its icon is clicked.
+- Keep the app in the Dock while it runs and reopen the dashboard when its icon is clicked.
 - Show an optional floating indicator that can start dictation without taking focus from the current editor.
 - Report Input Monitoring separately from Accessibility and initialize Fn independently of the Escape shortcut.
 
 ## 0.3.1
 
-- Add an Open Whisper icon to the macOS app bundle.
+- Add an icon to the macOS app bundle.
 
 ## 0.3.0
 
 - Open a History dashboard with optional local transcripts and recordings, playback, copy, and delete.
-- Access Quit Open Whisper from the waveform menu and dashboard.
+- Add a Quit command to the waveform menu and dashboard.
 
 ## 0.2.0
 
