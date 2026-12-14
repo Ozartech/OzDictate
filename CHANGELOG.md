@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+- Check for signed app updates from Settings or the menu bar. Background checks are opt-in, and installation requires approval.
+- Explain how to restore stale macOS permissions when moving from an older local build.
+- Verify signing identity continuity against the previous public release during packaging.
+
 ## 0.4.0
 
 - Prepare the public release under the Oz Dictate name and keep compatibility with the existing local history and model folders.

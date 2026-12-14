@@ -2,7 +2,9 @@
 
 See the [privacy policy](PRIVACY.md) for a user-facing description of data, permissions, and deletion.
 
-The app processes microphone audio and transcripts in memory. History is off by default. If enabled, finished transcripts and optional audio are saved in the app’s local data folder. Cancelled sessions are discarded. History is pruned to 14 days and 512 MB when opened or updated. UserDefaults stores the selected engine, dictation mode, shortcut, input device preference, pop-up duration, and history preference. The app does not use cloud recognition, telemetry, an updater or model downloads. Build tools and the standalone installer access the internet for pinned dependencies and model files.
+The app processes microphone audio and transcripts in memory. History is off by default. If enabled, finished transcripts and optional audio are saved in the app’s local data folder. Cancelled sessions are discarded. History is pruned to 14 days and 512 MB when opened or updated. UserDefaults stores the app’s settings. Recognition is local, and the app uses no telemetry. Build tools and the standalone model installer access the internet for pinned dependencies and model files.
+
+The notarized app uses Sparkle to check GitHub for signed application updates on request, with optional background checks. Sparkle verifies the signed feed and its bundle identifier, and verifies update archives before extraction. The updater has system profiling and automatic installation disabled. Local builds omit the updater configuration.
 
 Automatic text insertion uses macOS Accessibility. The app checks for secure keyboard entry and secure text field attributes before starting and before insertion. Only the originally focused editable element can receive automatic text. The app writes to its verified selection and does not read the document or surrounding text. Some web or custom editors expose insufficient Accessibility attributes, in which case insertion is blocked or offered as a draft. Checks depend on the destination app’s Accessibility implementation.
 

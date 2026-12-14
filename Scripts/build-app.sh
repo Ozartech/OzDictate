@@ -6,7 +6,7 @@ configuration="${OPENWHISPER_CONFIGURATION:-release}"
 scratch="${OPENWHISPER_BUILD_PATH:-.build}"
 output="${OPENWHISPER_OUTPUT_PATH:-dist}"
 identity="${OPENWHISPER_CODESIGN_IDENTITY:--}"
-sign_args=(--force --sign "$identity" --options runtime --entitlements Resources/App.entitlements)
+sign_args=(--force --sign "$identity" --options runtime)
 if [[ "${OPENWHISPER_DISTRIBUTION:-0}" == 1 ]]; then
     if [[ "$configuration" != release || "$identity" != "Developer ID Application: "* ]]; then
         printf '%s\n' "Distribution requires a release build and a Developer ID Application identity." >&2
@@ -34,12 +34,25 @@ if [[ "$configuration" == release ]]; then
     xcrun strip -S "$bundle/Contents/MacOS/OpenWhisper"
 fi
 cp Scripts/Info.plist "$bundle/Contents/"
+if [[ "${OPENWHISPER_DISTRIBUTION:-0}" == 1 ]]; then
+    /usr/libexec/PlistBuddy -c 'Merge Resources/Updates.plist' "$bundle/Contents/Info.plist"
+fi
 cp Resources/AppIcon.icns "$bundle/Contents/Resources/"
 cp Resources/PrivacyInfo.xcprivacy LICENSE NOTICE PRIVACY.md THIRD_PARTY_NOTICES.md "$bundle/Contents/Resources/"
 cp "$scratch/checkouts/FluidAudio/LICENSE" "$bundle/Contents/Resources/FluidAudio-LICENSE"
 cp "$scratch/checkouts/FluidAudio/ThirdPartyLicenses/fastcluster-LICENSE.md" \
    "$bundle/Contents/Resources/FluidAudio-FastCluster-LICENSE.md"
-codesign "${sign_args[@]}" "$bundle"
+cp "$scratch/checkouts/Sparkle/LICENSE" "$bundle/Contents/Resources/Sparkle-LICENSE"
+
+framework="$bundle/Contents/Frameworks/Sparkle.framework"
+ditto "$bin/Sparkle.framework" "$framework"
+sparkle_version="$framework/Versions/Current"
+# This app uses Sparkle's unsandboxed update path, without either optional XPC service.
+rm -rf "$sparkle_version/XPCServices" "$framework/XPCServices"
+codesign "${sign_args[@]}" "$sparkle_version/Autoupdate"
+codesign "${sign_args[@]}" "$sparkle_version/Updater.app"
+codesign "${sign_args[@]}" "$framework"
+codesign "${sign_args[@]}" --entitlements Resources/App.entitlements "$bundle"
 if [[ "${OPENWHISPER_DISTRIBUTION:-0}" == 1 ]]; then
     ./Scripts/verify-app.sh --distribution "$bundle"
 elif [[ "$configuration" == release ]]; then
