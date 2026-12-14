@@ -6,6 +6,7 @@ This project's [Apache License 2.0](LICENSE) covers the Oz Dictate source. Third
 
 - [FluidAudio](https://github.com/FluidInference/FluidAudio/tree/84f3724aa6fd7b53cb90360270acdf0276665fb4), Apache License 2.0. Its license is included as `FluidAudio-LICENSE` in the app bundle.
 - [fastcluster](https://github.com/FluidInference/FluidAudio/blob/84f3724aa6fd7b53cb90360270acdf0276665fb4/ThirdPartyLicenses/fastcluster-LICENSE.md), BSD 2-Clause. FluidAudio includes a fastcluster wrapper. Its license is included as `FluidAudio-FastCluster-LICENSE.md`.
+- [Sparkle 2.11.0](https://github.com/sparkle-project/Sparkle/tree/bef2743ccad93e1c04e70c44cd80252d90d2637f), MIT and included component licenses. The full notice is included as `Sparkle-LICENSE`.
 
 ## Separately downloaded models
 

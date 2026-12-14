@@ -21,12 +21,14 @@ final class WhisperDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     enum Section: Hashable { case history, settings }
 
     let controller = DictationController()
+    let updates = AppUpdates.configured()
     @Published var section = Section.history
     private var dashboardWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         controller.activate { [weak self] in self?.showDashboard(.settings) }
         showDashboard(.history)
+        updates?.start()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -95,6 +97,9 @@ private struct MenuBarActions: View {
                 .disabled(controller.phase != .idle && controller.phase != .recording)
         }
         Divider()
+        if let updates = app.updates {
+            UpdateButton(updates: updates, canCheckWhileIdle: controller.phase == .idle)
+        }
         Button("Quit Oz Dictate") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
     }
@@ -129,7 +134,7 @@ private struct Dashboard: View {
                 HistoryView(history: controller.history, canChangeSaving: controller.phase == .idle)
             case .settings:
                 ScrollView {
-                    DictationControls(controller: controller)
+                    DictationControls(controller: controller, updates: app.updates)
                         .frame(maxWidth: .infinity)
                 }
             }
@@ -148,6 +153,7 @@ private struct MenuBarIcon: View {
 
 private struct DictationControls: View {
     @ObservedObject var controller: DictationController
+    let updates: AppUpdates?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -252,8 +258,32 @@ private struct DictationControls: View {
                        action: controller.requestAccessibility)
                     .disabled(controller.accessibilityAllowed)
             }
+            if let updates {
+                Divider()
+                UpdateSettings(updates: updates, canCheckWhileIdle: controller.phase == .idle)
+            }
         }
         .padding(16)
         .frame(width: 380)
+    }
+}
+
+private struct UpdateButton: View {
+    @ObservedObject var updates: AppUpdates
+    let canCheckWhileIdle: Bool
+
+    var body: some View {
+        Button("Check for Updates…", action: updates.check)
+            .disabled(!updates.canCheck || !canCheckWhileIdle)
+    }
+}
+
+private struct UpdateSettings: View {
+    @ObservedObject var updates: AppUpdates
+    let canCheckWhileIdle: Bool
+
+    var body: some View {
+        Toggle("Automatically check for updates", isOn: $updates.checksAutomatically)
+        UpdateButton(updates: updates, canCheckWhileIdle: canCheckWhileIdle)
     }
 }

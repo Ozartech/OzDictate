@@ -2,6 +2,16 @@
 
 Oz Dictate is an open-source, offline English dictation app for Apple Silicon Macs from Ozartech. It transcribes while you speak and inserts the finished text into the original field when macOS confirms the destination is still safe.
 
+## Download and update
+
+Download the signed Mac ZIP from [GitHub Releases](https://github.com/Ozartech/OzDictate/releases/latest). Unzip it and move **Oz Dictate.app** to **Applications** before opening it. For an update, quit the running app, replace the copy in **Applications**, and open the replacement there. Models, settings, and any saved history live separately. An app update with the same model revisions can use the models you already downloaded.
+
+Starting with version 0.4.1, use **Check for Updates…** in Settings or the menu bar. You can opt in to background checks in Settings. The app asks before installing an update. If you are on 0.4.0 or earlier, install 0.4.1 from GitHub once to get the updater.
+
+### If macOS shows a permission is enabled but it still fails
+
+Moving from a locally built copy or an older **Open Whisper** test app can require approving the official **Oz Dictate** copy once. Quit both copies and open **Oz Dictate** from **Applications**. In the app’s Settings, check which permission needs attention. In **System Settings → Privacy & Security**, turn the affected permission off and on for Oz Dictate. If an older entry still appears under **Accessibility** or **Input Monitoring**, remove just that entry and add **Applications → Oz Dictate.app**. For **Microphone**, use **Allow Microphone** in the app to trigger a prompt when macOS offers one. Quit and reopen after changing permissions. [Apple’s guide to how macOS recognizes signed apps](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements/).
+
 ## Build and run
 
 The first build needs Xcode with Swift 6.2 or later, Git, Python 3.9 or later, and internet access for the pinned build dependency and model download. The current build is verified on macOS 26.6.2. The package sets macOS 15 as its deployment target.

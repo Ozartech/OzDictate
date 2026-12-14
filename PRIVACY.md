@@ -1,6 +1,6 @@
 # Privacy
 
-Oz Dictate processes speech on your Mac. The app has no account, advertising, analytics, or speech upload. The app’s privacy manifest describes its data collection. User-initiated downloads, text insertion, clipboard actions, and support reports have the separate effects described below.
+Oz Dictate processes speech on your Mac. The app has no account, advertising, analytics, or speech upload. The app’s privacy manifest describes its data collection. Software downloads, update checks, text insertion, clipboard actions, and support reports have the separate effects described below.
 
 ## Microphone and keyboard permissions
 
@@ -21,6 +21,8 @@ History and downloaded models are in separate folders under `~/Library/Applicati
 Direct insertion uses Accessibility. The optional **Paste into VS Code and Codex** setting temporarily writes the finished text to the clipboard on this Mac and restores the previous contents if the app still owns the temporary item. Clipboard managers may see the text. A deliberate **Copy** action puts the text on the system clipboard. Once text is inserted or copied, the receiving app, your clipboard settings, and any services you use there determine how it is handled.
 
 ## Downloads and support
+
+**Check for Updates…** contacts GitHub to check the signed update feed and, if you approve an installation, download the signed app update. Automatic checks are off until you enable them in Settings. GitHub and its delivery providers receive ordinary request information such as your IP address. The updater has system profiling disabled and sends no audio, transcripts, or model data. You can dictate with update checks turned off. [GitHub privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 
 The separate model installer downloads pinned model files from Hugging Face and verifies their integrity. The provider and its delivery infrastructure receive ordinary request information, such as an IP address and requested file. The app can dictate offline after the model is installed. [Hugging Face privacy policy](https://huggingface.co/privacy).
 
