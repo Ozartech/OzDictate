@@ -13,19 +13,41 @@ public enum DictationMode: String, CaseIterable, Sendable {
 }
 
 public enum TranscriptCleanup {
-    // Only remove standalone, comma-delimited hesitation sounds. Leave embedded
-    // identifiers, quoted/literal text and ambiguous words such as “like” alone.
+    // A single hesitation needs comma boundaries. Repeated standalone sounds
+    // can be recognized even when the speech model leaves those commas out.
     private static let leadingFiller = try! NSRegularExpression(pattern: #"(?i)^(?:(?:um|uh|erm),[ \t]+)+"#)
     private static let middleFiller = try! NSRegularExpression(pattern: #"(?i)(?:,[ \t]+(?:um|uh|erm))+(?=,[ \t]+)"#)
+    private static let repeatedFiller = try! NSRegularExpression(
+        pattern: #"(?i)(^|[ \t]+)(?:um|uh|erm)(?:(?:[ \t]*,[ \t]*|[ \t]+)(?:um|uh|erm))+(,?[ \t]+|(?=[.!?]?$))"#
+    )
+    private static let literalPrefix = try! NSRegularExpression(
+        pattern: #"(?i)\b(?:type|spell|literal|quote)(?:[ \t]+(?:the|word|phrase|exactly|out|letters))*,?$"#
+    )
 
     public static func apply(_ text: String, mode: DictationMode) -> String {
         guard mode == .smart else { return text }
-        guard text.rangeOfCharacter(from: CharacterSet(charactersIn: "\"“”‘’`")) == nil,
-              text.range(of: #"(?i)(?:\b(?:type|spell|literal|quote)\b|\b(?:um|uh|erm)\s+(?:is|means)\b)"#, options: .regularExpression) == nil
-        else { return text }
+        guard text.range(of: #"[\"“”‘`]|(?<!\p{L})’|’(?!\p{L})"#, options: .regularExpression) == nil else { return text }
+
+        let range = NSRange(text.startIndex..., in: text)
+        var cleaned = text
+        for match in repeatedFiller.matches(in: text, range: range).reversed() {
+            guard let filler = Range(match.range, in: text) else { continue }
+            let prefix = NSRange(text.startIndex..<filler.lowerBound, in: text)
+            guard literalPrefix.firstMatch(in: text, options: .withTransparentBounds, range: prefix) == nil,
+                  text[filler.upperBound...].range(of: #"(?i)^(?:is|means)\b"#, options: .regularExpression) == nil
+            else { continue }
+            let betweenWords = match.range(at: 1).length > 0 && match.range(at: 2).length > 0
+            let replacement = betweenWords ? " " : ""
+            cleaned = (cleaned as NSString).replacingCharacters(in: match.range, with: replacement)
+        }
+        if cleaned != text, cleaned.trimmingCharacters(in: .punctuationCharacters.union(.whitespaces)).isEmpty {
+            return ""
+        }
+        guard cleaned.range(of: #"(?i)(?:\b(?:type|spell|literal|quote)\b|\b(?:um|uh|erm)\s+(?:is|means)\b)"#, options: .regularExpression) == nil
+        else { return cleaned }
 
         let withoutLeading = leadingFiller.stringByReplacingMatches(
-            in: text, range: NSRange(text.startIndex..., in: text), withTemplate: ""
+            in: cleaned, range: NSRange(cleaned.startIndex..., in: cleaned), withTemplate: ""
         )
         // Retain case as recognized. A leading lowercase replacement can be an identifier.
         return middleFiller.stringByReplacingMatches(

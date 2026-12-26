@@ -206,7 +206,7 @@ final class DictationController: NSObject, ObservableObject {
     @objc private func applicationChanged(_ notification: Notification) {
         if phase == .idle { repositionIndicator() }
         guard phase == .recording || phase == .finishing,
-              let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+              let app = NSWorkspace.shared.frontmostApplication
         else { return }
         if case .insert(let target) = insertionRoute, target.pid != app.processIdentifier {
             insertionRoute = .copyOnly(.destinationChanged)
@@ -363,7 +363,7 @@ final class DictationController: NSObject, ObservableObject {
                 while !Task.isCancelled {
                     do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
                     guard let self, session.id == id else { return }
-                    if IsSecureEventInputEnabled() {
+                    if IsSecureEventInputEnabled(), InsertionTarget.secureInputIsActive() {
                         blockSecureInput()
                         return
                     }
@@ -497,13 +497,21 @@ final class DictationController: NSObject, ObservableObject {
             overlay.showBriefly(message)
             return nil
         }
-        let cleaned = TranscriptCleanup.apply(raw, mode: mode)
-        let text = cleaned.isEmpty ? raw : cleaned
+        let text = interrupted ? raw : TranscriptCleanup.apply(raw, mode: mode)
+        guard !text.isEmpty else {
+            message = "No words after Smart cleanup."
+            overlay.showBriefly(message)
+            return nil
+        }
         var reason: InsertionTarget.CopyReason?
         if !interrupted {
             switch insertionRoute {
             case .insert(let target):
                 reason = await target.insert(text, using: editorPaste)
+                guard !Task.isCancelled, !InsertionTarget.secureInputIsActive() else {
+                    if !Task.isCancelled { blockSecureInput() }
+                    return nil
+                }
                 if reason == nil {
                     overlay.hide()
                     message = "Dictation inserted."
@@ -520,9 +528,9 @@ final class DictationController: NSObject, ObservableObject {
         }
         let detail = reason?.detail
         message = interrupted ? "Recording interrupted. Review the text captured so far." : detail ?? "Dictation ready to copy."
-        recovery.show(interrupted ? raw : text, heading: interrupted ? "Partial dictation" : "Dictation",
+        recovery.show(text, heading: interrupted ? "Partial dictation" : "Dictation",
                       detail: detail, autoCancelAfter: recoveryTiming.duration(customSeconds: recoveryCustomSeconds))
-        return interrupted ? raw : text
+        return text
     }
 
     private func scheduleUnload() {

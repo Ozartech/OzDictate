@@ -5,7 +5,7 @@ Oz Dictate processes speech on your Mac. The app has no account, advertising, an
 ## Microphone and keyboard permissions
 
 - **Microphone** records audio when you start a dictation. The speech model processes that audio on this Mac.
-- **Accessibility** lets the app identify the field you were editing and insert the finished text there. The app checks that the original editor and selection still match. It checks for secure input and does not fetch the surrounding document text.
+- **Accessibility** lets the app identify the field you were editing and insert the finished text there. It checks the original editor and window, and checks the selection when the editor exposes it. It checks for secure input and does not fetch the surrounding document text.
 - **Input Monitoring** is used for the optional Fn / Globe shortcut. The app reads key event codes and modifiers to recognize the shortcut and distinguish it from other Fn combinations. It does not store a typing history. Choose a different shortcut to use dictation without the Fn listener.
 
 Manage these permissions in macOS **System Settings → Privacy & Security**.
