@@ -17,6 +17,7 @@ final class DictationController: NSObject, ObservableObject {
     @Published private(set) var needsInputMonitoring = false
     @Published private(set) var microphoneAllowed = false
     @Published private(set) var accessibilityAllowed = false
+    @Published private(set) var unconfirmedPaste: String?
     @Published var model: SpeechModel {
         didSet {
             UserDefaults.standard.set(model.rawValue, forKey: "speechModel")
@@ -72,6 +73,7 @@ final class DictationController: NSObject, ObservableObject {
     private var recording: Task<Void, Never>?
     private var idleTimer: Task<Void, Never>?
     private var securityWatch: Task<Void, Never>?
+    private var pasteReviewExpiry: Task<Void, Never>?
     private var listening = false
     private var inputInterrupted = false
     private lazy var focusObserver = FocusObserver { [weak self] in self?.focusedFieldChanged() }
@@ -157,6 +159,19 @@ final class DictationController: NSObject, ObservableObject {
     func dictateToCopy() {
         if phase == .recording { stop() }
         else if phase == .idle { start(copyOnly: true) }
+    }
+
+    func reviewUnconfirmedPaste() {
+        guard let text = unconfirmedPaste, !InsertionTarget.secureInputIsActive() else { return }
+        clearPasteReview()
+        recovery.show(text, heading: "Dictation", detail: InsertionTarget.CopyReason.writeUnconfirmed.detail,
+                      autoCancelAfter: recoveryTiming.duration(customSeconds: recoveryCustomSeconds))
+    }
+
+    private func clearPasteReview() {
+        pasteReviewExpiry?.cancel()
+        pasteReviewExpiry = nil
+        unconfirmedPaste = nil
     }
 
     func refreshPermissions() {
@@ -310,6 +325,7 @@ final class DictationController: NSObject, ObservableObject {
     }
 
     private func start(copyOnly: Bool = false) {
+        clearPasteReview()
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
             message = "Allow microphone access in Dictation Settings."
             overlay.showBriefly(message)
@@ -390,6 +406,7 @@ final class DictationController: NSObject, ObservableObject {
     }
 
     private func cancel() {
+        clearPasteReview()
         resetFnGesture()
         guard session.cancel() else {
             if phase == .idle { recovery.hide() }
@@ -507,15 +524,26 @@ final class DictationController: NSObject, ObservableObject {
         if !interrupted {
             switch insertionRoute {
             case .insert(let target):
-                reason = await target.insert(text, using: editorPaste)
+                let delivery = await target.insert(text, using: editorPaste)
                 guard !Task.isCancelled, !InsertionTarget.secureInputIsActive() else {
                     if !Task.isCancelled { blockSecureInput() }
                     return nil
                 }
-                if reason == nil {
+                switch delivery {
+                case .inserted:
                     overlay.hide()
                     message = "Dictation inserted."
                     return text
+                case .pasteSent:
+                    unconfirmedPaste = text
+                    message = "Paste sent. If the text is missing, choose Review Last Paste in the menu."
+                    overlay.showBriefly("Paste sent to editor")
+                    pasteReviewExpiry = Task { [weak self] in
+                        do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                        self?.clearPasteReview()
+                    }
+                    return text
+                case .copyOnly(let copyReason): reason = copyReason
                 }
             case .copyOnly(let copyReason): reason = copyReason
             case .secure: return nil

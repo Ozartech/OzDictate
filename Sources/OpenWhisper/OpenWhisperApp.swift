@@ -96,6 +96,9 @@ private struct MenuBarActions: View {
                    action: controller.dictateToCopy)
                 .disabled(controller.phase != .idle && controller.phase != .recording)
         }
+        if controller.unconfirmedPaste != nil {
+            Button("Review Last Paste", action: controller.reviewUnconfirmedPaste)
+        }
         Divider()
         if let updates = app.updates {
             UpdateButton(updates: updates, canCheckWhileIdle: controller.phase == .idle)
@@ -180,6 +183,9 @@ private struct DictationControls: View {
                 Button(controller.phase == .recording ? "Finish Dictation" : "Dictate to Copy",
                        action: controller.dictateToCopy)
                     .disabled(controller.phase != .idle && controller.phase != .recording)
+            }
+            if controller.unconfirmedPaste != nil {
+                Button("Review Last Paste", action: controller.reviewUnconfirmedPaste)
             }
             Divider()
             Group {

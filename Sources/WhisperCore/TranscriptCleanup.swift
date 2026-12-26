@@ -13,8 +13,7 @@ public enum DictationMode: String, CaseIterable, Sendable {
 }
 
 public enum TranscriptCleanup {
-    // A single hesitation needs comma boundaries. Repeated standalone sounds
-    // can be recognized even when the speech model leaves those commas out.
+    // The speech model may omit commas or spread a repeated hesitation across a sentence.
     private static let leadingFiller = try! NSRegularExpression(pattern: #"(?i)^(?:(?:um|uh|erm),[ \t]+)+"#)
     private static let middleFiller = try! NSRegularExpression(pattern: #"(?i)(?:,[ \t]+(?:um|uh|erm))+(?=,[ \t]+)"#)
     private static let repeatedFiller = try! NSRegularExpression(
@@ -23,6 +22,8 @@ public enum TranscriptCleanup {
     private static let literalPrefix = try! NSRegularExpression(
         pattern: #"(?i)\b(?:type|spell|literal|quote)(?:[ \t]+(?:the|word|phrase|exactly|out|letters))*,?$"#
     )
+    private static let standaloneFiller = try! NSRegularExpression(pattern: #"(?i)(?:^|(?<=[ \t]))(?:um|uh|erm),?[ \t]+"#)
+    private static let trailingFiller = try! NSRegularExpression(pattern: #"(?i)[ \t]+(?:um|uh|erm)(?=[.!?]?$)"#)
 
     public static func apply(_ text: String, mode: DictationMode) -> String {
         guard mode == .smart else { return text }
@@ -50,8 +51,14 @@ public enum TranscriptCleanup {
             in: cleaned, range: NSRange(cleaned.startIndex..., in: cleaned), withTemplate: ""
         )
         // Retain case as recognized. A leading lowercase replacement can be an identifier.
-        return middleFiller.stringByReplacingMatches(
+        let withoutDelimited = middleFiller.stringByReplacingMatches(
             in: withoutLeading, range: NSRange(withoutLeading.startIndex..., in: withoutLeading), withTemplate: ""
+        )
+        let withoutStandalone = standaloneFiller.stringByReplacingMatches(
+            in: withoutDelimited, range: NSRange(withoutDelimited.startIndex..., in: withoutDelimited), withTemplate: ""
+        )
+        return trailingFiller.stringByReplacingMatches(
+            in: withoutStandalone, range: NSRange(withoutStandalone.startIndex..., in: withoutStandalone), withTemplate: ""
         )
     }
 }

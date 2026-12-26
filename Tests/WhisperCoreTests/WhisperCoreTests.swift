@@ -25,6 +25,7 @@ import Testing
 
 @Test func smartCleanupRemovesRepeatedFillersWithoutCommas() {
     #expect(TranscriptCleanup.apply("I have got um um um an open window.", mode: .smart) == "I have got an open window.")
+    #expect(TranscriptCleanup.apply("The Codex um insertion test um past", mode: .smart) == "The Codex insertion test past")
     #expect(TranscriptCleanup.apply("Um um, uh check if it can type text.", mode: .smart) == "check if it can type text.")
     #expect(TranscriptCleanup.apply("It’s ready um uh.", mode: .smart) == "It’s ready.")
     #expect(TranscriptCleanup.apply("Um um uh.", mode: .smart).isEmpty)

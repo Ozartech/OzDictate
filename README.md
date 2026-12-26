@@ -34,11 +34,11 @@ Open the app to see **History** and **Settings**. Click the Dock icon to reopen 
 - Use **Dictate to Copy** in setup or the menu for an explicit copy-only session.
 - **Control–Option–Space** and its Shift variant are available in setup. For either combination, **Press to start and stop** switches from hold to toggle.
 
-Enable **Settings → Paste into VS Code and Codex** if direct insertion fails in those apps. The app briefly uses the system clipboard only after confirming the original editable field and window still have focus. It checks the selection when the editor exposes it and restores the clipboard if it still owns the temporary item. The setting is off by default.
+Enable **Settings → Paste into VS Code and Codex** if direct insertion fails in those apps. The app briefly uses the system clipboard only after confirming the original editable field and window still have focus. It checks the selection when the editor exposes it and restores the clipboard if it still owns the temporary item. The setting is off by default. If you see **Paste sent to editor** and the text is missing, use **Review Last Paste** in the menu within 30 seconds.
 
 Choose **System Default** or a specific input in the **Microphone** picker. The choice applies to this app. If tapping Fn also opens Apple Dictation, the Character Viewer, or an input-source switcher, change **System Settings → Keyboard → Press fn key to** (or **Press Globe key to**) to **Do Nothing**.
 
-- **Smart cleanup** trims repeated hesitation sounds such as “um um um” and single hesitations separated by commas. It keeps the speech model’s punctuation and capitalization.
+- **Smart cleanup** trims standalone hesitation sounds such as “um” and “um um um.” It keeps the speech model’s punctuation and capitalization.
 - **Live preview** shows interim words in the recording indicator while you speak and inserts the final transcript on completion.
 - **Raw** inserts the speech model’s final output directly.
 

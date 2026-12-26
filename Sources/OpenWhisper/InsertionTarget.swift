@@ -8,6 +8,10 @@ struct InsertionTarget {
         case copyOnly(CopyReason), secure, insert(InsertionTarget)
     }
 
+    enum Delivery {
+        case inserted, pasteSent, copyOnly(CopyReason)
+    }
+
     enum CopyReason {
         case requested, accessibilityRequired, noEditableFocus, unsupportedEditor, destinationChanged, writeUnconfirmed
         case focusUnverified, editorPasteOff, pasteUnavailable
@@ -105,7 +109,7 @@ struct InsertionTarget {
         for field in focus.candidates {
             let selection = selection(in: field)
             if case .multiple = selection { return .copyOnly(.focusUnverified) }
-            let pasteEligible = compatibleApp && isEditableTextField(field)
+            let pasteEligible = compatibleApp && isPasteEditor(field)
             eligibleForPaste = eligibleForPaste || pasteEligible
             let method: Method
             if pasteEligible, allowEditorPaste {
@@ -139,41 +143,41 @@ struct InsertionTarget {
         }
     }
 
-    func insert(_ text: String, using editorPaste: EditorPaste) async -> CopyReason? {
-        guard AXIsProcessTrusted() else { return .accessibilityRequired }
+    func insert(_ text: String, using editorPaste: EditorPaste) async -> Delivery {
+        guard AXIsProcessTrusted() else { return .copyOnly(.accessibilityRequired) }
         let focused: AXUIElement
         switch checkFocus() {
         case .matched(let field, let current):
-            guard selection.allowsDelivery(to: current) else { return .focusUnverified }
+            guard selection.allowsDelivery(to: current) else { return .copyOnly(.focusUnverified) }
             focused = field
-        case .changed: return .destinationChanged
-        case .unavailable: return .focusUnverified
+        case .changed: return .copyOnly(.destinationChanged)
+        case .unavailable: return .copyOnly(.focusUnverified)
         }
         if method == .paste {
             var beforePaste = selection
             let result = await editorPaste.send(text, to: pid) {
                 guard case .matched(let field, let current) = checkFocus(), selection.allowsDelivery(to: current),
-                      Self.isEditableTextField(field), stillFrontmost else { return false }
+                      Self.isPasteEditor(field), stillFrontmost else { return false }
                 beforePaste = current
                 return true
             }
             switch result {
-            case .focusChanged: return .destinationChanged
-            case .unavailable: return .pasteUnavailable
+            case .focusChanged: return .copyOnly(.destinationChanged)
+            case .unavailable: return .copyOnly(.pasteUnavailable)
             case .sent:
                 // Key events have no delivery acknowledgement. A changed selection
                 // in the same editor is observable evidence the paste took effect.
                 guard case .matched(_, let current) = checkFocus(), beforePaste.hasMoved(to: current) else {
-                    return .writeUnconfirmed
+                    return .pasteSent
                 }
-                return nil
+                return .inserted
             }
         }
-        guard Self.canWriteSelection(in: focused) else { return .unsupportedEditor }
-        guard stillFrontmost else { return .destinationChanged }
+        guard Self.canWriteSelection(in: focused) else { return .copyOnly(.unsupportedEditor) }
+        guard stillFrontmost else { return .copyOnly(.destinationChanged) }
         let result = AXUIElementSetAttributeValue(focused, kAXSelectedTextAttribute as CFString, text as CFString)
-        if result == .success { return nil }
-        return result == .cannotComplete || result == .failure ? .writeUnconfirmed : .unsupportedEditor
+        if result == .success { return .inserted }
+        return .copyOnly(result == .cannotComplete || result == .failure ? .writeUnconfirmed : .unsupportedEditor)
     }
 
     private func checkFocus() -> Focus {
@@ -193,6 +197,15 @@ struct InsertionTarget {
         guard isTextEditor(field), value(kAXEnabledAttribute, in: field) as? Bool != false else { return false }
         if let editable = value("AXEditable", in: field) as? Bool { return editable }
         return canSet(kAXValueAttribute, in: field) || canSet(kAXSelectedTextAttribute, in: field)
+    }
+
+    private static func isPasteEditor(_ field: AXUIElement) -> Bool {
+        if isEditableTextField(field) { return true }
+        // Chromium contenteditable controls can expose the editable root on a focused descendant.
+        guard value(kAXEnabledAttribute, in: field) as? Bool != false,
+              value("AXEditable", in: field) as? Bool != false,
+              let root = element("AXEditableAncestor", in: field), !isProtected(root) else { return false }
+        return value(kAXEnabledAttribute, in: root) as? Bool != false
     }
 
     private static func canWriteSelection(in field: AXUIElement) -> Bool {
