@@ -77,7 +77,9 @@ final class DictationController: NSObject, ObservableObject {
     private var listening = false
     private var inputInterrupted = false
     private lazy var focusObserver = FocusObserver { [weak self] in self?.focusedFieldChanged() }
-    private lazy var recovery = RecoveryPanel { [weak self] in self?.message = "Dictation copied." }
+    private lazy var recovery = RecoveryPanel { [weak self] detail in
+        self?.message = detail.map { "Dictation copied. \($0)" } ?? "Dictation copied."
+    }
     private var pressure: DispatchSourceMemoryPressure?
     private var discardEngineWhenDone = false
     private lazy var shortcut = GlobalShortcut { [weak self] in self?.handle($0) }
@@ -218,11 +220,11 @@ final class DictationController: NSObject, ObservableObject {
 
     @objc private func resume() { refreshPermissions() }
 
-    @objc private func applicationChanged(_ notification: Notification) {
+    @objc private func applicationChanged(_: Notification) {
         if phase == .idle { repositionIndicator() }
-        guard phase == .recording || phase == .finishing,
-              let app = NSWorkspace.shared.frontmostApplication
-        else { return }
+        guard let app = NSWorkspace.shared.frontmostApplication else { return }
+        if allowEditorPaste { InsertionTarget.prepareEditor(app) }
+        guard phase == .recording || phase == .finishing else { return }
         if case .insert(let target) = insertionRoute, target.pid != app.processIdentifier {
             insertionRoute = .copyOnly(.destinationChanged)
         }

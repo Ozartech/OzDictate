@@ -18,7 +18,7 @@ History and downloaded models are in separate folders under `~/Library/Applicati
 
 ## Clipboard and other apps
 
-Direct insertion uses Accessibility. The optional **Paste into VS Code and Codex** setting temporarily writes the finished text to the clipboard on this Mac and restores the previous contents if the app still owns the temporary item. Clipboard managers may see the text. A deliberate **Copy** action puts the text on the system clipboard. Once text is inserted or copied, the receiving app, your clipboard settings, and any services you use there determine how it is handled.
+Direct insertion uses Accessibility. With **Paste into VS Code and Codex** enabled, Oz Dictate asks Codex to expose its focused editor to macOS Accessibility. A paste temporarily writes the finished text to the clipboard on this Mac and restores the previous contents if the app still owns the temporary item. Clipboard managers may see the text. A deliberate **Copy** action puts the text on the system clipboard. Once text is inserted or copied, the receiving app, your clipboard settings, and any services you use there determine how it is handled.
 
 ## Downloads and support
 

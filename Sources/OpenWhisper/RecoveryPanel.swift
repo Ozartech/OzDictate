@@ -15,9 +15,9 @@ final class RecoveryPanel: NSObject, NSWindowDelegate, ObservableObject {
     private let clockStart = ContinuousClock.now
     private var hovering = false
     private var keyboardFocused = false
-    private let copied: () -> Void
+    private let copied: (String?) -> Void
 
-    init(copied: @escaping () -> Void) { self.copied = copied }
+    init(copied: @escaping (String?) -> Void) { self.copied = copied }
 
     func show(_ text: String, heading: String, detail: String?, autoCancelAfter delay: Duration?) {
         hide()
@@ -32,7 +32,7 @@ final class RecoveryPanel: NSObject, NSWindowDelegate, ObservableObject {
         let panel = self.panel ?? makePanel()
         self.panel = panel
         let view = RecoveryContent(presenter: self, heading: heading, text: text, detail: detail,
-                                   copy: { [weak self] in self?.copy(id) },
+                                   copy: { [weak self] in self?.copy(id, detail: detail) },
                                    cancel: { [weak self] in self?.dismiss(id) },
                                    hovered: { [weak self] value in self?.hoverChanged(value, id: id) })
         panel.contentView = FirstClickHostingView(rootView: view)
@@ -81,7 +81,7 @@ final class RecoveryPanel: NSObject, NSWindowDelegate, ObservableObject {
         if self.id == id { hide() }
     }
 
-    private func copy(_ id: UUID) {
+    private func copy(_ id: UUID, detail: String?) {
         guard self.id == id else { return }
         // Prepare the item before replacing the pasteboard contents.
         let item = NSPasteboardItem()
@@ -90,7 +90,7 @@ final class RecoveryPanel: NSObject, NSWindowDelegate, ObservableObject {
             pasteboard.clearContents()
             if pasteboard.writeObjects([item]) {
                 hide()
-                copied()
+                copied(detail)
                 return
             }
         }

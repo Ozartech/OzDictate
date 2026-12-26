@@ -85,7 +85,9 @@ struct InsertionTarget {
     }
 
     private enum Method { case accessibility, paste }
-    private static let pasteEditors: Set<String> = ["com.microsoft.VSCode", "com.openai.codex"]
+    private static let codexBundle = "com.openai.codex"
+    private static let pasteEditors: Set<String> = ["com.microsoft.VSCode", codexBundle]
+    private static var preparedCodex: NSRunningApplication?
 
     let pid: pid_t
     private let field: AXUIElement
@@ -97,6 +99,7 @@ struct InsertionTarget {
         guard AXIsProcessTrusted() else {
             return IsSecureEventInputEnabled() ? .secure : .copyOnly(.accessibilityRequired)
         }
+        if allowEditorPaste, let app = NSWorkspace.shared.frontmostApplication { prepareEditor(app) }
         guard let focus = frontmostField() else {
             return IsSecureEventInputEnabled() ? .secure : .copyOnly(.noEditableFocus)
         }
@@ -126,6 +129,18 @@ struct InsertionTarget {
             return .copyOnly(.editorPasteOff)
         }
         return .copyOnly(focus.candidates.contains(where: isTextEditor) ? .unsupportedEditor : .noEditableFocus)
+    }
+
+    static func prepareEditor(_ app: NSRunningApplication) {
+        guard app.bundleIdentifier == codexBundle, AXIsProcessTrusted(),
+              preparedCodex?.processIdentifier != app.processIdentifier || preparedCodex?.isTerminated == true
+        else { return }
+        // Ask Electron to expose the editor to assistive apps before the hotkey is pressed.
+        let target = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(target, 0.08)
+        if AXUIElementSetAttributeValue(target, "AXManualAccessibility" as CFString, kCFBooleanTrue) == .success {
+            preparedCodex = app
+        }
     }
 
     static func secureInputIsActive() -> Bool {
