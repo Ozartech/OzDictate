@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.2
+
+- Verify the foreground editor before blocking dictation for a system-wide Secure Input flag.
+- Improve text insertion into VS Code and Codex when an editable field reports limited caret information. Offer **Review Last Paste** when an editor cannot confirm insertion.
+- Remove standalone and repeated hesitation sounds in Smart cleanup even when the recognizer omits commas.
+
 ## 0.4.1
 
 - Check for signed app updates from Settings or the menu bar. Background checks are opt-in, and installation requires approval.

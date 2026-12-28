@@ -18,6 +18,7 @@ import Testing
     let paste = EditorPaste(board: board)
     let result = await paste.withTemporaryText("Dictated text", while: { true }) {
         #expect(board.string(forType: .string) == "Dictated text")
+        return true
     }
     #expect(result == .sent)
     let restored = try #require(board.pasteboardItems)
@@ -35,6 +36,7 @@ import Testing
     _ = await paste.withTemporaryText("Dictated text", while: { true }) {
         board.clearContents()
         #expect(board.setString("Copied during paste", forType: .string))
+        return true
     }
     #expect(board.string(forType: .string) == "Copied during paste")
 }
@@ -51,7 +53,19 @@ import Testing
         board.string(forType: .string) != "Dictated text"
     }, post: {
         Issue.record("Paste was posted after focus moved")
+        return true
     })
     #expect(result == .focusChanged)
     #expect(board.string(forType: .string) == "Before focus moved")
+}
+
+@MainActor
+@Test func rejectedPasteRestoresClipboard() async {
+    let board = NSPasteboard(name: .init(UUID().uuidString))
+    defer { board.releaseGlobally() }
+    #expect(board.setString("Before", forType: .string))
+    let paste = EditorPaste(board: board)
+    let result = await paste.withTemporaryText("Dictated text", while: { true }, post: { false })
+    #expect(result == .unavailable)
+    #expect(board.string(forType: .string) == "Before")
 }

@@ -23,6 +23,17 @@ import Testing
     #expect(TranscriptCleanup.apply("Answer, um, uh, when ready.", mode: .smart) == "Answer, when ready.")
 }
 
+@Test func smartCleanupRemovesRepeatedFillersWithoutCommas() {
+    #expect(TranscriptCleanup.apply("I have got um um um an open window.", mode: .smart) == "I have got an open window.")
+    #expect(TranscriptCleanup.apply("The Codex um insertion test um past", mode: .smart) == "The Codex insertion test past")
+    #expect(TranscriptCleanup.apply("Um um, uh check if it can type text.", mode: .smart) == "check if it can type text.")
+    #expect(TranscriptCleanup.apply("It’s ready um uh.", mode: .smart) == "It’s ready.")
+    #expect(TranscriptCleanup.apply("Um um uh.", mode: .smart).isEmpty)
+    #expect(TranscriptCleanup.apply("Type um um um in the sample.", mode: .smart) == "Type um um um in the sample.")
+    #expect(TranscriptCleanup.apply("The phrase “um um” is deliberate.", mode: .smart) == "The phrase “um um” is deliberate.")
+    #expect(TranscriptCleanup.apply("Use /tmp/um um-like identifiers.", mode: .smart) == "Use /tmp/um um-like identifiers.")
+}
+
 @Test func missingMarkerFailsBeforeAttemptingModelLoad() async {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     await #expect(throws: SpeechFailure.missingModel) {

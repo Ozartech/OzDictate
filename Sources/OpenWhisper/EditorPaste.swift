@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import Carbon
 import CoreGraphics
 
@@ -27,21 +28,30 @@ final class EditorPaste {
     init(board: NSPasteboard = .general) { self.board = board }
 
     func send(_ text: String, to pid: pid_t, while focused: () -> Bool) async -> Result {
-        // A single paste chord is the only event sent to the editor.
-        guard text.rangeOfCharacter(from: .controlCharacters) == nil, CGPreflightPostEventAccess(),
-              let source = CGEventSource(stateID: .privateState),
-              let down = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: true),
-              let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: false)
-        else { return .unavailable }
-        down.flags = .maskCommand
-        up.flags = .maskCommand
+        guard text.rangeOfCharacter(from: .controlCharacters) == nil else { return .unavailable }
+        let menuItem = Self.pasteMenuItem(for: pid)
         return await withTemporaryText(text, while: focused) {
+            if let menuItem {
+                let result = AXUIElementPerformAction(menuItem, kAXPressAction as CFString)
+                switch result {
+                case .success, .cannotComplete: return true
+                case .actionUnsupported, .notImplemented, .invalidUIElement: break
+                default: return false
+                }
+            }
+            guard CGPreflightPostEventAccess(), let source = CGEventSource(stateID: .privateState),
+                  let down = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: true),
+                  let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: false)
+            else { return false }
+            down.flags = .maskCommand
+            up.flags = .maskCommand
             down.postToPid(pid)
             up.postToPid(pid)
+            return true
         }
     }
 
-    func withTemporaryText(_ text: String, while focused: () -> Bool, post: () -> Void) async -> Result {
+    func withTemporaryText(_ text: String, while focused: () -> Bool, post: () -> Bool) async -> Result {
         guard lease == nil else { return .unavailable }
         if #available(macOS 15.4, *), board.accessBehavior == .alwaysDeny { return .unavailable }
         guard !Task.isCancelled, focused() else { return .focusChanged }
@@ -66,10 +76,33 @@ final class EditorPaste {
         guard !Task.isCancelled, focused() else { return .focusChanged }
         guard board.changeCount == lease?.changeCount, board.data(forType: Self.marker) == token
         else { return .unavailable }
-        post()
-        // Electron reads the general pasteboard after receiving the key event.
+        guard post() else { return .unavailable }
+        // Electron can read the pasteboard asynchronously after accepting the command.
         try? await Task.sleep(for: .milliseconds(350))
         return .sent
+    }
+
+    private static func pasteMenuItem(for pid: pid_t) -> AXUIElement? {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.08)
+        guard let bar = attribute(kAXMenuBarAttribute, of: app), CFGetTypeID(bar) == AXUIElementGetTypeID()
+        else { return nil }
+        let menus = children(of: bar as! AXUIElement).flatMap { children(of: $0) }
+        return menus.lazy.flatMap { children(of: $0) }.first { item in
+            (attribute(kAXMenuItemCmdCharAttribute, of: item) as? String)?.lowercased() == "v"
+                && (attribute(kAXMenuItemCmdModifiersAttribute, of: item) as? Int) == 0
+                && (attribute(kAXEnabledAttribute, of: item) as? Bool) == true
+        }
+    }
+
+    private static func children(of element: AXUIElement) -> [AXUIElement] {
+        attribute(kAXChildrenAttribute, of: element) as? [AXUIElement] ?? []
+    }
+
+    private static func attribute(_ name: String, of element: AXUIElement) -> CFTypeRef? {
+        var result: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, name as CFString, &result) == .success else { return nil }
+        return result
     }
 
     func restoreClipboard() {

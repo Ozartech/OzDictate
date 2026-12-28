@@ -8,6 +8,10 @@ struct InsertionTarget {
         case copyOnly(CopyReason), secure, insert(InsertionTarget)
     }
 
+    enum Delivery {
+        case inserted, pasteSent, copyOnly(CopyReason)
+    }
+
     enum CopyReason {
         case requested, accessibilityRequired, noEditableFocus, unsupportedEditor, destinationChanged, writeUnconfirmed
         case focusUnverified, editorPasteOff, pasteUnavailable
@@ -27,56 +31,121 @@ struct InsertionTarget {
         }
     }
 
+    enum Protection: Equatable {
+        case protectedField, editableField, unverified
+
+        func blocksDictation(secureEventInput: Bool) -> Bool {
+            self == .protectedField || (self == .unverified && secureEventInput)
+        }
+    }
+
+    enum Selection {
+        case range(CFRange), unreported, multiple
+
+        func allowsDelivery(to current: Selection) -> Bool {
+            switch (self, current) {
+            case let (.range(original), .range(current)):
+                original.location == current.location && original.length == current.length
+            case (.unreported, .unreported), (.unreported, .range): true
+            default: false
+            }
+        }
+
+        func hasMoved(to current: Selection) -> Bool {
+            switch (self, current) {
+            case (.range, .range), (_, .multiple): !allowsDelivery(to: current)
+            default: false
+            }
+        }
+    }
+
     private enum Focus {
-        case matched(AXUIElement, CFRange), changed, unavailable
+        case matched(AXUIElement, Selection), changed, unavailable
+    }
+
+    @MainActor
+    private struct ActiveField {
+        let pid: pid_t
+        let window: AXUIElement?
+        let candidates: [AXUIElement]
+
+        func blocksDictation() -> Bool {
+            let secureEventInput = IsSecureEventInputEnabled()
+            let protection: Protection
+            // Secure Event Input is system-wide. A background application can leave it enabled.
+            if candidates.contains(where: { InsertionTarget.isProtected($0) }) {
+                protection = .protectedField
+            } else if secureEventInput, window != nil, candidates.contains(where: { InsertionTarget.isEditableTextField($0) }) {
+                protection = .editableField
+            } else {
+                protection = .unverified
+            }
+            return protection.blocksDictation(secureEventInput: secureEventInput)
+        }
     }
 
     private enum Method { case accessibility, paste }
-    private static let pasteEditors: Set<String> = ["com.microsoft.VSCode", "com.openai.codex"]
+    private static let codexBundle = "com.openai.codex"
+    private static let pasteEditors: Set<String> = ["com.microsoft.VSCode", codexBundle]
+    private static var preparedCodex: NSRunningApplication?
 
     let pid: pid_t
-    private let focusAnchor: AXUIElement
     private let field: AXUIElement
     private let window: AXUIElement
-    private let selection: CFRange
+    private let selection: Selection
     private let method: Method
 
     static func probe(allowEditorPaste: Bool) -> Route {
-        guard !IsSecureEventInputEnabled() else { return .secure }
-        guard AXIsProcessTrusted() else { return .copyOnly(.accessibilityRequired) }
-        guard let (pid, app, focused) = frontmostField() else { return .copyOnly(.noEditableFocus) }
+        guard AXIsProcessTrusted() else {
+            return IsSecureEventInputEnabled() ? .secure : .copyOnly(.accessibilityRequired)
+        }
+        if allowEditorPaste, let app = NSWorkspace.shared.frontmostApplication { prepareEditor(app) }
+        guard let focus = frontmostField() else {
+            return IsSecureEventInputEnabled() ? .secure : .copyOnly(.noEditableFocus)
+        }
+        guard !focus.blocksDictation() else { return .secure }
+        guard let window = focus.window else { return .copyOnly(.focusUnverified) }
 
-        let candidates = editors(around: focused)
-        guard !candidates.contains(where: isProtected) else { return .secure }
-        let bundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
+        let bundle = NSRunningApplication(processIdentifier: focus.pid)?.bundleIdentifier
         let compatibleApp = bundle.map { pasteEditors.contains($0) } ?? false
         var eligibleForPaste = false
-        for field in candidates {
-            guard let selection = selectedRange(in: field),
-                  let window = window(of: field, in: app) else { continue }
-            let pasteEligible = compatibleApp && canPaste(into: field)
+        for field in focus.candidates {
+            let selection = selection(in: field)
+            if case .multiple = selection { return .copyOnly(.focusUnverified) }
+            let pasteEligible = compatibleApp && isPasteEditor(field)
             eligibleForPaste = eligibleForPaste || pasteEligible
             let method: Method
             if pasteEligible, allowEditorPaste {
                 method = .paste
-            } else if canWriteSelection(in: field) {
+            } else if case .range = selection, canWriteSelection(in: field) {
                 method = .accessibility
             } else {
                 continue
             }
-            return .insert(Self(pid: pid, focusAnchor: focused, field: field, window: window,
+            return .insert(Self(pid: focus.pid, field: field, window: window,
                                 selection: selection, method: method))
         }
         if eligibleForPaste, !allowEditorPaste {
             return .copyOnly(.editorPasteOff)
         }
-        return .copyOnly(candidates.contains(where: isTextEditor) ? .unsupportedEditor : .noEditableFocus)
+        return .copyOnly(focus.candidates.contains(where: isTextEditor) ? .unsupportedEditor : .noEditableFocus)
+    }
+
+    static func prepareEditor(_ app: NSRunningApplication) {
+        guard app.bundleIdentifier == codexBundle, AXIsProcessTrusted(),
+              preparedCodex?.processIdentifier != app.processIdentifier || preparedCodex?.isTerminated == true
+        else { return }
+        // Ask Electron to expose the editor to assistive apps before the hotkey is pressed.
+        let target = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(target, 0.08)
+        if AXUIElementSetAttributeValue(target, "AXManualAccessibility" as CFString, kCFBooleanTrue) == .success {
+            preparedCodex = app
+        }
     }
 
     static func secureInputIsActive() -> Bool {
-        if IsSecureEventInputEnabled() { return true }
-        guard AXIsProcessTrusted(), let (_, _, field) = frontmostField() else { return false }
-        return editors(around: field).contains(where: isProtected)
+        guard AXIsProcessTrusted(), let focus = frontmostField() else { return IsSecureEventInputEnabled() }
+        return focus.blocksDictation()
     }
 
     // A temporarily unavailable AX response is rechecked at delivery. Only a
@@ -84,70 +153,74 @@ struct InsertionTarget {
     func focusHasChanged() -> Bool {
         switch checkFocus() {
         case .changed: true
-        case .matched(_, let current): !holdsSelection(current)
+        case .matched(_, let current): selection.hasMoved(to: current)
         case .unavailable: false
         }
     }
 
-    func insert(_ text: String, using editorPaste: EditorPaste) async -> CopyReason? {
-        guard AXIsProcessTrusted() else { return .accessibilityRequired }
+    func insert(_ text: String, using editorPaste: EditorPaste) async -> Delivery {
+        guard AXIsProcessTrusted() else { return .copyOnly(.accessibilityRequired) }
         let focused: AXUIElement
         switch checkFocus() {
         case .matched(let field, let current):
-            guard holdsSelection(current) else { return .destinationChanged }
+            guard selection.allowsDelivery(to: current) else { return .copyOnly(.focusUnverified) }
             focused = field
-        case .changed: return .destinationChanged
-        case .unavailable: return .focusUnverified
+        case .changed: return .copyOnly(.destinationChanged)
+        case .unavailable: return .copyOnly(.focusUnverified)
         }
         if method == .paste {
+            var beforePaste = selection
             let result = await editorPaste.send(text, to: pid) {
-                guard case .matched(let field, let current) = checkFocus() else { return false }
-                return holdsSelection(current) && Self.canPaste(into: field) && stillFrontmost
+                guard case .matched(let field, let current) = checkFocus(), selection.allowsDelivery(to: current),
+                      Self.isPasteEditor(field), stillFrontmost else { return false }
+                beforePaste = current
+                return true
             }
             switch result {
-            case .focusChanged: return .destinationChanged
-            case .unavailable: return .pasteUnavailable
+            case .focusChanged: return .copyOnly(.destinationChanged)
+            case .unavailable: return .copyOnly(.pasteUnavailable)
             case .sent:
                 // Key events have no delivery acknowledgement. A changed selection
                 // in the same editor is observable evidence the paste took effect.
-                guard case .matched(_, let current) = checkFocus(), !holdsSelection(current) else {
-                    return .writeUnconfirmed
+                guard case .matched(_, let current) = checkFocus(), beforePaste.hasMoved(to: current) else {
+                    return .pasteSent
                 }
-                return nil
+                return .inserted
             }
         }
-        guard Self.canWriteSelection(in: focused) else { return .unsupportedEditor }
-        guard stillFrontmost else { return .destinationChanged }
+        guard Self.canWriteSelection(in: focused) else { return .copyOnly(.unsupportedEditor) }
+        guard stillFrontmost else { return .copyOnly(.destinationChanged) }
         let result = AXUIElementSetAttributeValue(focused, kAXSelectedTextAttribute as CFString, text as CFString)
-        if result == .success { return nil }
-        return result == .cannotComplete || result == .failure ? .writeUnconfirmed : .unsupportedEditor
+        if result == .success { return .inserted }
+        return .copyOnly(result == .cannotComplete || result == .failure ? .writeUnconfirmed : .unsupportedEditor)
     }
 
     private func checkFocus() -> Focus {
-        guard AXIsProcessTrusted(), !IsSecureEventInputEnabled() else { return .unavailable }
+        guard AXIsProcessTrusted() else { return .unavailable }
         if let frontmost = NSWorkspace.shared.frontmostApplication, frontmost.processIdentifier != pid { return .changed }
-        guard let (pid, app, focused) = Self.frontmostField() else { return .unavailable }
-        guard self.pid == pid, CFEqual(focused, focusAnchor) else { return .changed }
-        let candidates = Self.editors(around: focused)
-        guard !candidates.contains(where: Self.isProtected) else { return .changed }
-        guard let candidate = candidates.first(where: { CFEqual($0, field) }),
-              let currentWindow = Self.window(of: candidate, in: app), let current = Self.selectedRange(in: candidate)
-        else { return .unavailable }
-        guard CFEqual(window, currentWindow) else { return .changed }
-        return .matched(candidate, current)
+        guard let focus = Self.frontmostField(), let currentWindow = focus.window else { return .unavailable }
+        guard pid == focus.pid, CFEqual(window, currentWindow), !focus.blocksDictation(),
+              let candidate = focus.candidates.first(where: { CFEqual($0, field) }) else { return .changed }
+        return .matched(candidate, Self.selection(in: candidate))
     }
 
     private var stillFrontmost: Bool {
-        !IsSecureEventInputEnabled() && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+        NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
     }
 
-    private func holdsSelection(_ current: CFRange) -> Bool {
-        selection.location == current.location && selection.length == current.length
-    }
-
-    private static func canPaste(into field: AXUIElement) -> Bool {
+    private static func isEditableTextField(_ field: AXUIElement) -> Bool {
         guard isTextEditor(field), value(kAXEnabledAttribute, in: field) as? Bool != false else { return false }
-        return value("AXEditable", in: field) as? Bool == true || canSet(kAXValueAttribute, in: field)
+        if let editable = value("AXEditable", in: field) as? Bool { return editable }
+        return canSet(kAXValueAttribute, in: field) || canSet(kAXSelectedTextAttribute, in: field)
+    }
+
+    private static func isPasteEditor(_ field: AXUIElement) -> Bool {
+        if isEditableTextField(field) { return true }
+        // Chromium contenteditable controls can expose the editable root on a focused descendant.
+        guard value(kAXEnabledAttribute, in: field) as? Bool != false,
+              value("AXEditable", in: field) as? Bool != false,
+              let root = element("AXEditableAncestor", in: field), !isProtected(root) else { return false }
+        return value(kAXEnabledAttribute, in: root) as? Bool != false
     }
 
     private static func canWriteSelection(in field: AXUIElement) -> Bool {
@@ -167,22 +240,32 @@ struct InsertionTarget {
             || (value("AXProtectedContent", in: field) as? Bool == true)
     }
 
-    private static func frontmostField() -> (pid_t, AXUIElement, AXUIElement)? {
+    private static func frontmostField() -> ActiveField? {
         guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier, pid != getpid()
         else { return nil }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.08)
-        if let field = element(kAXFocusedUIElementAttribute, in: app) { return (pid, app, field) }
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, 0.08)
-        guard let field = element(kAXFocusedUIElementAttribute, in: system) else { return nil }
-        var fieldPID: pid_t = 0
-        guard AXUIElementGetPid(field, &fieldPID) == .success, fieldPID == pid else { return nil }
-        return (pid, app, field)
+        // Prefer the live system focus. If it names another process, focus is in transition.
+        guard let field = element(kAXFocusedUIElementAttribute, in: system)
+                ?? element(kAXFocusedUIElementAttribute, in: app), belongs(field, to: pid) else { return nil }
+        let activeWindow = element(kAXFocusedWindowAttribute, in: app)
+        let fieldWindow = element(kAXWindowAttribute, in: field)
+        if let activeWindow, let fieldWindow, !CFEqual(activeWindow, fieldWindow) { return nil }
+        let window = activeWindow ?? fieldWindow
+        let candidates = editors(around: field).filter { candidate in
+            guard belongs(candidate, to: pid) else { return false }
+            guard let window, let candidateWindow = element(kAXWindowAttribute, in: candidate) else { return true }
+            return CFEqual(window, candidateWindow)
+        }
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return nil }
+        return ActiveField(pid: pid, window: window, candidates: candidates)
     }
 
-    private static func window(of field: AXUIElement, in app: AXUIElement) -> AXUIElement? {
-        element(kAXWindowAttribute, in: field) ?? element(kAXFocusedWindowAttribute, in: app)
+    private static func belongs(_ element: AXUIElement, to pid: pid_t) -> Bool {
+        var owner: pid_t = 0
+        return AXUIElementGetPid(element, &owner) == .success && owner == pid
     }
 
     private static func editors(around focused: AXUIElement) -> [AXUIElement] {
@@ -201,11 +284,15 @@ struct InsertionTarget {
         return role == kAXTextFieldRole || role == kAXTextAreaRole
     }
 
-    private static func selectedRange(in field: AXUIElement) -> CFRange? {
+    private static func selection(in field: AXUIElement) -> Selection {
         if let parts = value(kAXSelectedTextRangesAttribute, in: field) as? [CFTypeRef], !parts.isEmpty {
-            return parts.count == 1 ? range(from: parts[0]) : nil
+            if parts.count != 1 { return .multiple }
+            if let selection = range(from: parts[0]) { return .range(selection) }
         }
-        return value(kAXSelectedTextRangeAttribute, in: field).flatMap(range(from:))
+        if let selection = value(kAXSelectedTextRangeAttribute, in: field).flatMap(range(from:)) {
+            return .range(selection)
+        }
+        return .unreported
     }
 
     private static func range(from result: CFTypeRef) -> CFRange? {

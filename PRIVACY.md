@@ -5,7 +5,7 @@ Oz Dictate processes speech on your Mac. The app has no account, advertising, an
 ## Microphone and keyboard permissions
 
 - **Microphone** records audio when you start a dictation. The speech model processes that audio on this Mac.
-- **Accessibility** lets the app identify the field you were editing and insert the finished text there. The app checks that the original editor and selection still match. It checks for secure input and does not fetch the surrounding document text.
+- **Accessibility** lets the app identify the field you were editing and insert the finished text there. It checks the original editor and window, and checks the selection when the editor exposes it. It checks for secure input and does not fetch the surrounding document text.
 - **Input Monitoring** is used for the optional Fn / Globe shortcut. The app reads key event codes and modifiers to recognize the shortcut and distinguish it from other Fn combinations. It does not store a typing history. Choose a different shortcut to use dictation without the Fn listener.
 
 Manage these permissions in macOS **System Settings → Privacy & Security**.
@@ -18,7 +18,7 @@ History and downloaded models are in separate folders under `~/Library/Applicati
 
 ## Clipboard and other apps
 
-Direct insertion uses Accessibility. The optional **Paste into VS Code and Codex** setting temporarily writes the finished text to the clipboard on this Mac and restores the previous contents if the app still owns the temporary item. Clipboard managers may see the text. A deliberate **Copy** action puts the text on the system clipboard. Once text is inserted or copied, the receiving app, your clipboard settings, and any services you use there determine how it is handled.
+Direct insertion uses Accessibility. With **Paste into VS Code and Codex** enabled, Oz Dictate asks Codex to expose its focused editor to macOS Accessibility. A paste temporarily writes the finished text to the clipboard on this Mac and restores the previous contents if the app still owns the temporary item. Clipboard managers may see the text. A deliberate **Copy** action puts the text on the system clipboard. Once text is inserted or copied, the receiving app, your clipboard settings, and any services you use there determine how it is handled.
 
 ## Downloads and support
 
